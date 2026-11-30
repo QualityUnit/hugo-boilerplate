@@ -13,6 +13,11 @@ matter, so translate_with_flowhunt.py restores them from the English source
 after each page, and sync_content_attributes.py keeps them in step afterwards.
 The keys come from the site's own taxonomy config, so each site protects
 exactly the taxonomies it has.
+
+Plain params can be identifiers too: `layout` picks a template, a page param
+can group pages or name another page to look up. A site lists those in
+`translation.identifierKeys` of its params, and they are kept English the same
+way (see load_protected_keys).
 """
 
 import re
@@ -43,9 +48,19 @@ _CONFIG_CANDIDATES = [
     ('config.toml', 'taxonomies'),
 ]
 
+# Files that can hold the site params, as (path, table holding the params).
+_PARAMS_CANDIDATES = [
+    ('config/_default/params.toml', None),
+    ('config/_default/hugo.toml', 'params'),
+    ('config/_default/config.toml', 'params'),
+    ('hugo.toml', 'params'),
+    ('config.toml', 'params'),
+]
+
 _FRONTMATTER_RE = re.compile(r'^(﻿?\s*\+\+\+[ \t]*\r?\n)(.*?)(\r?\n\+\+\+)', re.S)
 
 _KEYS_CACHE = {}
+_IDENTIFIER_KEYS_CACHE = {}
 
 
 def load_taxonomy_keys(hugo_root):
@@ -76,6 +91,53 @@ def load_taxonomy_keys(hugo_root):
     if keys is None:
         keys = list(HUGO_DEFAULT_TAXONOMIES)
     _KEYS_CACHE[hugo_root] = keys
+    return keys
+
+
+def _get_ci(table, key):
+    """``table[key]`` with the key matched case-insensitively, as Hugo reads params."""
+    if not isinstance(table, dict):
+        return None
+    return next((value for name, value in table.items() if str(name).lower() == key.lower()), None)
+
+
+def load_identifier_keys(hugo_root):
+    """
+    Front matter params the site lists in `translation.identifierKeys` of its
+    params (e.g. ["layout", "feature"]). Empty when the site lists none.
+    """
+    hugo_root = Path(hugo_root)
+    if hugo_root in _IDENTIFIER_KEYS_CACHE:
+        return _IDENTIFIER_KEYS_CACHE[hugo_root]
+
+    keys = []
+    for rel_path, table in _PARAMS_CANDIDATES:
+        path = hugo_root / rel_path
+        if not path.is_file():
+            continue
+        try:
+            data = _toml_loads(path.read_text(encoding='utf-8-sig'))
+        except Exception:
+            continue
+        params = _get_ci(data, table) if table else data
+        found = _get_ci(_get_ci(params, 'translation'), 'identifierKeys')
+        if isinstance(found, list):
+            keys = [str(value) for value in found if value]
+            break
+
+    _IDENTIFIER_KEYS_CACHE[hugo_root] = keys
+    return keys
+
+
+def load_protected_keys(hugo_root):
+    """
+    Every front matter key whose value has to stay English: the site's
+    taxonomies, then its identifier params, without duplicates.
+    """
+    keys = list(load_taxonomy_keys(hugo_root))
+    for key in load_identifier_keys(hugo_root):
+        if key not in keys:
+            keys.append(key)
     return keys
 
 

@@ -121,5 +121,40 @@ class LoadTaxonomyKeysTests(unittest.TestCase):
         self.assertEqual(['tags', 'categories'], taxonomy_keys.load_taxonomy_keys(root))
 
 
+class LoadIdentifierKeysTests(unittest.TestCase):
+    def setUp(self):
+        taxonomy_keys._KEYS_CACHE.clear()
+        taxonomy_keys._IDENTIFIER_KEYS_CACHE.clear()
+
+    _site = LoadTaxonomyKeysTests._site
+
+    def test_reads_params_toml(self):
+        root = self._site({'config/_default/params.toml':
+                           'title = "x"\n[translation]\nidentifierKeys = ["layout", "feature"]\n'})
+        self.assertEqual(['layout', 'feature'], taxonomy_keys.load_identifier_keys(root))
+
+    def test_reads_the_params_table_of_hugo_toml_case_insensitively(self):
+        root = self._site({'hugo.toml': '[params.Translation]\nidentifierkeys = ["schemaType"]\n'})
+        self.assertEqual(['schemaType'], taxonomy_keys.load_identifier_keys(root))
+
+    def test_no_setting_means_no_keys(self):
+        root = self._site({'config/_default/params.toml': 'title = "x"\n'})
+        self.assertEqual([], taxonomy_keys.load_identifier_keys(root))
+
+    def test_protected_keys_join_taxonomies_and_identifiers(self):
+        root = self._site({
+            'config/_default/taxonomies.toml': 'author = "author"\n',
+            'config/_default/params.toml': '[translation]\nidentifierKeys = ["layout", "author"]\n',
+        })
+        self.assertEqual(['author', 'layout'], taxonomy_keys.load_protected_keys(root))
+
+    def test_identifier_param_is_restored(self):
+        source = '+++\ntitle = "Unsubscribe"\nlayout = "unsubscribe"\n+++\nBody\n'
+        translated = '+++\ntitle = "Afmelden"\nlayout = "afmelden"\n+++\nTekst\n'
+        text, restored = taxonomy_keys.restore_taxonomies(translated, source, ['layout'])
+        self.assertEqual(['layout'], restored)
+        self.assertEqual('+++\ntitle = "Afmelden"\nlayout = "unsubscribe"\n+++\nTekst\n', text)
+
+
 if __name__ == '__main__':
     unittest.main()

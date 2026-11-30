@@ -507,11 +507,12 @@ def apply_url_policy(translated_text, source_file, target_file, target_lang):
 
 def apply_taxonomy_policy(translated_text, source_file, target_file, target_lang):
     """
-    Give a translated page the English taxonomy values.
+    Give a translated page the English taxonomy and identifier values.
 
     The flow translates them with the rest of the frontmatter, and a
     translated value is a different term to Hugo, so the page drops out of its
-    taxonomy pages. See taxonomy_keys for why the values stay English.
+    taxonomy pages or loses its layout or linked page. See taxonomy_keys for
+    why the values stay English.
 
     Returns (text, note) where note is a one-line log entry, or (text, None)
     when nothing changed.
@@ -527,7 +528,7 @@ def apply_taxonomy_policy(translated_text, source_file, target_file, target_lang
         return translated_text, None
 
     updated, restored = taxonomy_keys.restore_taxonomies(
-        translated_text, source_text, taxonomy_keys.load_taxonomy_keys(hugo_root))
+        translated_text, source_text, taxonomy_keys.load_protected_keys(hugo_root))
     if not restored:
         return translated_text, None
     return updated, f"{target_file}: English value restored for {', '.join(restored)}"
